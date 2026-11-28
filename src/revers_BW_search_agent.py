@@ -23,7 +23,8 @@ class ReverseBWAgent(BaseAgent):
         if self.iter == len(self.steps):
             self.iter = 0
             guideorigin = CellStep(self.snake.head.copy(), self.snake, None, self.food)
-            guidesteps = CellStep.A_star(guideorigin, None, True, 0, True)
+            astar = Astar(guideorigin, None, True, 0, True)
+            guidesteps = astar.searchFull()
             if guidesteps is None:
                 #raise Exception("No steps guide found, not possible")
                 print("No steps guide found, not possible")
@@ -36,15 +37,22 @@ class ReverseBWAgent(BaseAgent):
             #print(guidecells)
             #print(self.snake.cellindexes)
 
-            origin = ReverseBWStep(self.food.copy(), self.snake, Grid(self.w + 1, self.h + 1), guidecells, None, self.snake.head.copy(), None, None)
-            origin.startneighbors()
-            steps:deque[ReverseBWStep] = ReverseBWStep.A_star(origin, None, True, 0, True)
+            origin1 = ReverseBWStep(self.food.copy(), self.snake, Grid(self.w + 1, self.h + 1), guidecells, None, self.snake.head.copy(), None, None)
+            origin1.startneighbors(False)
+            origin2 = ReverseBWStep(self.food.copy(), self.snake, Grid(self.w + 1, self.h + 1), guidecells, None, self.snake.head.copy(), None, None)
+            origin2.startneighbors(True)
+
+            astar1 = Astar(origin1, None, True, 0, True)
+            astar2 = Astar(origin2, None, True, 0, True)
+            steps, astar = Astar.searchAcross(astar1, astar2)
+            steps:deque[ReverseBWStep]|None
+
             if steps is None:
                 #raise Exception("No steps found, not possible")
                 print("No steps found, not possible")
                 print(list(k for k in reversed(guidecells.keys())))
-                self.grid = Node.best.grid
-                steps = Node.generate_path(Node.best, True)
+                self.grid = astar.best.grid
+                steps = astar.generate_path(astar.best, True)
                 steps.popleft()
                 self.steps = list(Cell.reversedir(step.dir) for step in reversed(steps))
                 return Cell.reversedir(self.snake.direction)
@@ -58,7 +66,7 @@ class ReverseBWAgent(BaseAgent):
             print()
 
             self.steps = list(Cell.reversedir(step.dir) for step in reversed(steps))
-            self.grid = Node.finished.grid
+            self.grid = astar.finished.grid
 
 
         dir = self.steps[self.iter]
@@ -165,10 +173,27 @@ class Node:
     def __lt__(self, other):
         return self.fScore < other.fScore
 
-    @staticmethod
-    def generate_path(node, includeStart=True):
+
+class Astar:
+    def __init__(self, start: Node, goal, first=False, depthlimit=0, includeStart=True):
+        self.goal = goal
+        self.first = first
+        self.depthlimit = depthlimit
+        self.includeStart = includeStart
+
+        self.finished = None
+        self.best = None
+
+        self.openSet = []
+        heapq.heappush(self.openSet, start)
+
+        self.gScore = dict()
+        self.gScore[start.key()] = 0
+        self.checks = 0
+
+    def generate_path(self, node, includeStart=True):
         path = deque([node])
-        Node.finished = node
+        self.finished = node
 
         while node.camefrom is not None:
             node = node.camefrom
@@ -179,45 +204,64 @@ class Node:
 
         return path
 
-    @classmethod
-    def A_star(cls, start, goal, first=False, depthlimit=0, includeStart=True):
-        openSet = []
-        heapq.heappush(openSet, start)
+    def searchOne(self):
+        if self.openSet:
+            self.checks += 1
+            current: Node = heapq.heappop(self.openSet)
+            self.best = current
 
-        gScore = dict()
-        gScore[start.key()] = 0
+            if current.failpoint(len(self.openSet), len(self.gScore), self.checks):
+                return None
 
-        checks = 0
+            if current.satisfied or current is self.goal or (self.depthlimit != 0 and current.depth >= self.depthlimit):
+                return self.generate_path(current, self.includeStart)
 
-        while openSet:
-            checks += 1
-            current: Node = heapq.heappop(openSet)
-            Node.best = current
-
-            if current.failpoint(len(openSet), len(gScore), checks): break
-
-            if current.satisfied or current is goal or (depthlimit != 0 and current.depth>=depthlimit):
-                return Node.generate_path(current, includeStart)
-
-            for neighbor in current.neighbors(gScore):
+            for neighbor in current.neighbors(self.gScore):
                 neighbor: Node
-                neighbor.depth = current.depth+1
-                tentative_gScore = gScore.get(current.key(), float("inf")) + current.distance(neighbor)
+                neighbor.depth = current.depth + 1
+                tentative_gScore = self.gScore.get(current.key(), float("inf")) + current.distance(neighbor)
 
-                if tentative_gScore < gScore.get(neighbor.key(), float("inf")):
+                if tentative_gScore < self.gScore.get(neighbor.key(), float("inf")):
                     neighbor.camefrom = current
-                    gScore[neighbor.key()] = tentative_gScore
+                    self.gScore[neighbor.key()] = tentative_gScore
                     neighbor.gScore = tentative_gScore
                     neighbor.fScore = tentative_gScore + neighbor.hScore
 
-                    if first and (neighbor.satisfied or neighbor is goal):
-                        return Node.generate_path(neighbor, includeStart)
+                    if self.first and (neighbor.satisfied or neighbor is self.goal):
+                        return self.generate_path(neighbor, self.includeStart)
 
-                    if neighbor not in openSet:
-                        heapq.heappush(openSet, neighbor)
+                    if neighbor not in self.openSet:
+                        heapq.heappush(self.openSet, neighbor)
+            return False
 
-        Node.finished = None
-        return None
+        else:
+            return None
+
+    def searchFull(self):
+        res = self.searchOne()
+        while res is False:
+            res = self.searchOne()
+        return res
+
+    @staticmethod
+    def searchAcross(*astars):
+        """
+        return tuple[deque[Node], Astar]|None
+        """
+        last = None
+        while True:
+            working = False
+            for astar in astars:
+                shearch = astar.searchOne()
+                if shearch is not None and shearch is not False:
+                    return shearch, astar
+                if shearch is None and last is not astar:
+                    last = astar
+                if shearch is False:
+                    working = True
+
+            if not working:
+                return None, last
 
 
 class CellStep(Node):
@@ -677,6 +721,8 @@ class ReverseBWStep(Node):
                 self.children[ReverseBWStep(nextpos, self.snake, self.grid, self.guide, dir, self.target, self.beenthere, hScore, prommisedsteps)] = 1
                 return True
 
+        return False
+
     def overlapcheck(self, pos, grid, lendiff):
         prev:Cell = pos
         nextiter = reversed(self.snake.snake)
@@ -748,6 +794,7 @@ class ReverseBWStep(Node):
         return self.children.keys()
 
     def startneighbors(self):
+    def startneighbors(self, invert:bool):
         if self.generated: return self.children.keys()
         self.generated = True
         turnmask = (WHITE, BLACK)
@@ -757,25 +804,25 @@ class ReverseBWStep(Node):
             grid = self.grid.copy()
             frontleftpos = self.celldirgridconverter(self.pos, dir, 1)
             frontrightpos = self.celldirgridconverter(self.pos, dir, 2)
-            for invert in (False, True):
-                if grid.tryPlaceBW(frontleftpos, turnmask[0] if not invert else not turnmask[0], True):
-                    if grid.tryPlaceBW(frontrightpos, turnmask[1] if not invert else not turnmask[1], True):
 
-                        nextpos = self.pos.copy() + direction
+            if grid.tryPlaceBW(frontleftpos, turnmask[0] if not invert else not turnmask[0], True):
+                if grid.tryPlaceBW(frontrightpos, turnmask[1] if not invert else not turnmask[1], True):
 
-                        closest = None
-                        dist = float("inf")
-                        for cell in self.guide.keys():
-                            if (d := Cell.distManhattan(nextpos, Cell(*cell))) < dist:
-                                dist = d
-                                closest = cell
-                        hScore = self.guide[closest] + dist
+                    nextpos = self.pos.copy() + direction
 
-                        if hScore == 0 and (lendiff:=(len(self.snake)-1-self.depth)): # overlapping long snake check
-                            if not self.overlapcheck(self.pos, grid, lendiff):
-                                continue
+                    closest = None
+                    dist = float("inf")
+                    for cell in self.guide.keys():
+                        if (d := Cell.distManhattan(nextpos, Cell(*cell))) < dist:
+                            dist = d
+                            closest = cell
+                    hScore = self.guide[closest] + dist
 
-                        self.children[ReverseBWStep(nextpos, self.snake, grid, self.guide, direction, self.target, self.beenthere, hScore)] = 1
+                    if hScore == 0 and (lendiff:=(len(self.snake)-1-self.depth)): # overlapping long snake check
+                        if not self.overlapcheck(self.pos, grid, lendiff):
+                            continue
+
+                    self.children[ReverseBWStep(nextpos, self.snake, grid, self.guide, direction, self.target, self.beenthere, hScore)] = 1
 
         return self.children.keys()
 
@@ -798,6 +845,9 @@ class ReverseBWStep(Node):
             print("fail point reached!")
             pass
         return fail
+
+    def __repr__(self):
+        return f"{repr(self.pos)}, d:{self.depth}, h:{self.hScore}, c:{self.cScore}"
 
 
 def compls(a, b):

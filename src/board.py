@@ -31,23 +31,23 @@ class Board:
             dir = agent.getDirection()
 
         except Exception:
-            print("Step:", str(self.steps), "Error!")
+            print("Step:", str(self.steps), "Length:", len(self.snake),  "| Error!")
             print()
             print(traceback.format_exc(), file=sys.stderr)
             exit(1)
 
         if not dir.isdir():
-            print("Step:", str(self.steps), "| Invalid direction!")
+            print("Step:", str(self.steps), "Length:", len(self.snake), "| Invalid direction!")
             return -1
 
         if self.timeout<=0:
-            print("Step:", str(self.steps), "| Time out, no food eaten in time!")
+            print("Step:", str(self.steps), "Length:", len(self.snake), "| Time out, no food eaten in time!")
             return -1
 
         self.lastdir = dir
 
         if self.snake.lookat(self.snake.nexthead(dir)) == Snake.BODY:
-            print("Step:", str(self.steps), "| Died, hit wall or tail!")
+            print("Step:", str(self.steps), "Length:", len(self.snake), "| Died, hit wall or tail!")
             return -1
 
         self.snake.applydir(dir)
@@ -61,7 +61,7 @@ class Board:
                 self.timeout = int(self.area*2.5)
             else:
                 self.food = Cell(-1, -1)
-                print("Step:", str(self.steps), "| Won, eaten all food!")
+                print("Step:", str(self.steps), "Length:", len(self.snake), "| Won, eaten all food!")
                 return 1
 
         return 0
