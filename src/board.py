@@ -2,6 +2,8 @@ import traceback
 from collections import deque
 import random
 import sys
+import json
+import os
 
 class Board:
     def __init__(self, w, h, snake, seed=None):
@@ -78,6 +80,51 @@ class Board:
                     if i == index:
                         self.food = pos
                         return
+
+    def savestate(self, filename="board_state.save"):
+        data = {
+            "w": self.w,
+            "h": self.h,
+            "seed": self.seed,
+            "steps": self.steps,
+            "food": self.food.toTuple(),
+            "lastdir": self.lastdir.toTuple(),
+            "snake": self.snake.toList(),
+            "random_state": random.getstate(),
+        }
+
+        with open(filename, "w") as f:
+            json.dump(data, f)
+            print("Saved board state to", filename)
+
+    @classmethod
+    def loadstate(cls, filename="board_state.save"):
+        if not os.path.exists(filename):
+            return None
+
+        with open(filename) as f:
+            data = json.load(f)
+
+            w = data["w"]
+            h = data["h"]
+            seed = data["seed"]
+            randstate = data["random_state"]
+            randstate = tuple(r if not isinstance(r, list) else tuple(r) for r in randstate)
+            steps = data["steps"]
+            food = data["food"]
+            lastdir = data["lastdir"]
+            snake = data["snake"]
+            snake = Snake(list(Cell(*cell) for cell in snake))
+
+            res = Board(w, h, snake, seed)
+            res.steps = steps
+            res.lastdir = Cell(*lastdir)
+            res.food = Cell(*food)
+            random.setstate(randstate)
+
+            print("Board state loaded")
+            return res
+
 
 class Cell:
     def __init__(self, x, y):
@@ -194,7 +241,7 @@ class Snake:
         return Snake(self.snake, self.cells, self.losttail)
 
     def __init__(self, snake, cells=None, losttail=None):
-        self.snake = deque(snake)
+        self.snake: deque[Cell] = deque(snake)
         self.cells = set(cell.toTuple() for cell in snake) if cells is None else cells.copy()
         self.cellindexes = dict()
         self.cellindexes[0] = 0
@@ -289,6 +336,9 @@ class Snake:
 
     def __iter__(self):
         return iter(self.snake)
+
+    def toList(self):
+        return list(cell.toTuple() for cell in self)
 
     def print(self, food: Cell):
         print("/"+"--"*self.w+"\\")

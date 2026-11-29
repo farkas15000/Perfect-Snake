@@ -1,5 +1,6 @@
 .idea
 src/snake_settings.save
+src/board_state.save
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

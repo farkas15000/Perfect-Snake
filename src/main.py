@@ -123,6 +123,8 @@ class App:
         self.lengthimg = self.font.render("length", False, "white", None).convert_alpha()
         self.debugonimg = self.font.render("Debug: On", False, "white", None).convert_alpha()
         self.debugoffimg = self.font.render("Debug: Off", False, "white", None).convert_alpha()
+        self.loadimg = self.font.render("Load", False, "white", None).convert_alpha()
+        self.saveimg = self.font.render("Save", False, "white", None).convert_alpha()
 
     def setup(self):
         if self.mouse[1][0]:
@@ -189,6 +191,12 @@ class App:
             self.debug = not self.debug
         pygame.draw.rect(self.screen, (25, 25, 25), pygame.Rect(8 + 618, 17, 164, 32))
         self.screen.blit(self.debugonimg if self.debug else self.debugoffimg, (10 + 618, 20))
+
+        loadsave = False
+        if pygame.Rect(8 + 364, 57, 78, 32).collidepoint(self.mousePos[1]) and self.mouse[1][0] and not self.mouse[0][0]:
+            loadsave = True
+        pygame.draw.rect(self.screen, (25, 25, 25), pygame.Rect(8 + 364, 57, 78, 32))
+        self.screen.blit(self.loadimg, (10 + 364, 60))
 
         c = max(min(800//max(self.boardW, 1), 800//max(self.boardH, 1)), 8)
         w = self.boardW*c
@@ -315,6 +323,42 @@ class App:
 
             App.state = "game"
 
+        if self.keys((pygame.K_l,))[0] or loadsave:
+            board = Board.loadstate("board_state.save")
+            if board is not None:
+                self.board = board
+                self.boardW = self.board.w
+                self.boardH = self.board.h
+
+                c = max(min(800 // max(self.boardW, 1), 800 // max(self.boardH, 1)), 8)
+                w = self.boardW * c
+                h = self.boardH * c
+                tlcorner = pygame.Vector2(max(w, 800) // 2 - w // 2, 100)
+
+                self.cellsize = c
+                self.tlcorner = tlcorner
+                self.whimg = self.font.render(f"W: {self.boardW}, H: {self.boardH}", False, "white", None).convert_alpha()
+                self.seedimg = self.font.render("Seed: " + str(self.board.seed), False, "white", None).convert_alpha()
+
+                self.backgroundimg = pygame.Surface((self.boardW * c, self.boardH * c))
+                for x in range(self.boardW):
+                    for y in range(self.boardH):
+                        pygame.draw.rect(self.backgroundimg, self.boardcolor[(x + y) % 2],
+                                         pygame.Rect(x * c, y * c, c, c), 0)
+
+                self.logical_sizeRect.size = (max(w, 800), h + 100)
+                self.screen = pygame.Surface(self.logical_sizeRect.size).convert()
+
+                self.timer = 0
+                self.paused = self.speed == 0
+
+                if self.autosave:
+                    self.save()
+
+                self.agent = Agent(self.board)
+                self.drawboard()
+                App.state = "game"
+
     def game(self):
         if not self.paused:
             self.timer += self.dt
@@ -358,7 +402,16 @@ class App:
         pygame.draw.rect(self.screen, (25, 25, 25), pygame.Rect(8 + 618, 17, 164, 32))
         self.screen.blit(self.debugonimg if self.debug else self.debugoffimg, (10 + 618, 20))
 
+        saveboard = False
+        if pygame.Rect(8 + 364, 57, 78, 32).collidepoint(self.mousePos[1]) and self.mouse[1][0] and not self.mouse[0][0]:
+            saveboard = True
+        pygame.draw.rect(self.screen, (25, 25, 25), pygame.Rect(8 + 364, 57, 78, 32))
+        self.screen.blit(self.saveimg, (10 + 364, 60))
+
         self.drawboard()
+
+        if self.keys((pygame.K_s,))[0] or saveboard:
+            self.board.savestate("board_state.save")
 
         if self.keys((pygame.K_RETURN,))[0] or (pygame.Rect(7 + 700, 57, 80, 32).collidepoint(self.mousePos[1]) and self.mouse[1][0] and not self.mouse[0][0]):
             self.selected = None
