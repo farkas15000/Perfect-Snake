@@ -51,7 +51,7 @@ class ReverseBWAgent(BaseAgent):
                 #raise Exception("No steps found, not possible")
                 print("No steps found, not possible")
                 print(list(k for k in reversed(guidecells.keys())))
-                self.grid = astar.best.grid
+                self.grid:Grid = astar.best.grid
                 steps = astar.generate_path(astar.best, True)
                 steps.popleft()
                 self.steps = list(Cell.reversedir(step.dir) for step in reversed(steps))
@@ -66,8 +66,7 @@ class ReverseBWAgent(BaseAgent):
             print()
 
             self.steps = list(Cell.reversedir(step.dir) for step in reversed(steps))
-            self.grid = astar.finished.grid
-
+            self.grid:Grid = astar.finished.grid
 
         dir = self.steps[self.iter]
         self.iter += 1
@@ -793,7 +792,6 @@ class ReverseBWStep(Node):
 
         return self.children.keys()
 
-    def startneighbors(self):
     def startneighbors(self, invert:bool):
         if self.generated: return self.children.keys()
         self.generated = True
