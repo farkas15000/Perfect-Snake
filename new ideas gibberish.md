@@ -11,6 +11,10 @@ farkas15 — 2026. 11. 29. 2:49
 
 különböző módosítású a starok melyek más irányba keresnek és  egyszerre dolgoznak és az uj node jelőltjeiket beleteszik mind a tőbbi a star open setjébe. abban remélkedve hogy ojat találnak amit a másik nem talált volna de jobb fojtatási pont neki
 
+farkas15 — 2026. 12. 01. 22:19
+
+a stars: default hScore, cScore, seen pos at depth throwaway, wall huger,  snake awoid, snake awoid + seen pos at depth throwaway
+
 farkas15 — 2026. 11. 29. 3:00
 
 try to make quantum grid (talán csak le kell próbálni tenni az irány maszkot és fa nem megy próbáld letenni az ellentétét és ha az megy jelőld meg a gridet hogy inverted. ez visza is invertálható lesz. az outer lajer feketén tartva. lehet elég csak az outer lajert invertálni a connectionsdict-ben foggalmam sincs hogy ez múködne e, talán finomítva)

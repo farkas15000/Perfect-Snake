@@ -1,6 +1,8 @@
 import heapq
 from copy import deepcopy
 from collections import deque
+from typing import override
+
 import pygame
 
 from board import Board, Cell, Snake
@@ -142,6 +144,11 @@ class ReverseBWAgent(BaseAgent):
 
         if prev is None and nextpos is not None:
             pygame.draw.circle(screen, ReverseBWAgent.COLOR, rect.center, (rect.w * 0.14))
+
+
+def compls(a, b):
+    if a == b: return 0
+    return (a<b)*2-1
 
 
 class Node:
@@ -671,6 +678,12 @@ class ReverseBWStep(Node):
 
         nextpos = self.pos.copy() + dir
 
+        if len(self.snake) == 22:
+            pass
+
+        if self._neighbor_module1(nextpos, leftturn, seen):
+            return False
+
         closest = None
         dist = float("inf")
         for cell in self.guide.keys():
@@ -678,10 +691,6 @@ class ReverseBWStep(Node):
                 dist = d
                 closest = cell
         hScore = self.guide[closest] + dist
-
-        #if self.hScore-hScore >= 3:
-            #return False
-        #print(self.hScore-hScore)
 
         promised = False
         if (((notbeenthere:=nextpos.toTuple() not in self.beenthere) and self.snake.lookat(nextpos) != Snake.BODY)
@@ -713,14 +722,17 @@ class ReverseBWStep(Node):
                             if not self.overlapcheck(self.pos, grid, lendiff):
                                 return False
 
-                        self.children[ReverseBWStep(nextpos, self.snake, grid, self.guide, dir, self.target, self.beenthere, hScore, prommisedsteps)] = 1
+                        self.children[self.__class__(nextpos, self.snake, grid, self.guide, dir, self.target, self.beenthere, hScore, prommisedsteps)] = 1
                         return True
 
             else:
-                self.children[ReverseBWStep(nextpos, self.snake, self.grid, self.guide, dir, self.target, self.beenthere, hScore, prommisedsteps)] = 1
+                self.children[self.__class__(nextpos, self.snake, self.grid, self.guide, dir, self.target, self.beenthere, hScore, prommisedsteps)] = 1
                 return True
 
         return False
+
+    def _neighbor_module1(self, nextpos, leftturn, seen):
+        pass
 
     def overlapcheck(self, pos, grid, lendiff):
         prev:Cell = pos
@@ -778,19 +790,17 @@ class ReverseBWStep(Node):
 
     def neighbors(self, seen):
         #print("d", self.depth, " f", self.fScore, "g ",  self.gScore, " h ", self.hScore)
-        """if self.hScore ==1:
-            self.grid.printgrid()
-            print(self.pos, self.dir)
-            self.camefrom.grid.printgrid()
-            pass"""
         if self.generated: return self.children.keys()
         self.generated = True
 
+        self._neighbors_module1(seen)
+
+        return self.children.keys()
+
+    def _neighbors_module1(self, seen):
         self.neighbor(None, seen)
         self.neighbor(True, seen)
         self.neighbor(False, seen)
-
-        return self.children.keys()
 
     def startneighbors(self, invert:bool):
         if self.generated: return self.children.keys()
@@ -820,14 +830,22 @@ class ReverseBWStep(Node):
                         if not self.overlapcheck(self.pos, grid, lendiff):
                             continue
 
-                    self.children[ReverseBWStep(nextpos, self.snake, grid, self.guide, direction, self.target, self.beenthere, hScore)] = 1
+                    self.children[self.__class__(nextpos, self.snake, grid, self.guide, direction, self.target, self.beenthere, hScore)] = 1
+
+        self._startneighbors_module1(invert)
 
         return self.children.keys()
+
+    def _startneighbors_module1(self, invert:bool):
+        pass
 
     def key(self):
         return self
 
     def __lt__(self, other):
+        mcomp = self._comp_module1(other)
+        if mcomp != 0: return mcomp>0
+
         hcomp = compls(self.hScore, other.hScore)
         if hcomp!=0: return hcomp>0
 
@@ -837,6 +855,9 @@ class ReverseBWStep(Node):
         dcomp = compls(self.depth, other.depth)
         return dcomp > 0
 
+    def _comp_module1(self, other):
+        return 0
+
     def failpoint(self, openSetSize, gScoreSize, checks):
         fail = checks > self.snake.w*self.snake.h * 100
         if fail:
@@ -845,9 +866,64 @@ class ReverseBWStep(Node):
         return fail
 
     def __repr__(self):
+        return f"{repr(self.pos)}, d:{self.depth}, h:{self.hScore}"
+
+
+class StepCutoffScored(ReverseBWStep):
+    def __init__(self, pos, snake, grid, guide, dir, target, beenthere=None, hScore=None, prommisedsteps=0):
+        super().__init__(pos, snake, grid, guide, dir, target, beenthere, hScore, prommisedsteps)
+
+        self.cutoffs = 0
+        self.cScore = 0
+
+    @override
+    def _neighbors_module1(self, seen):
+        cutoff = False
+        cutoff = not self.neighbor(None, seen) or cutoff
+        cutoff = not self.neighbor(True, seen) or cutoff
+        cutoff = not self.neighbor(False, seen) or cutoff
+
+        step = self
+        if cutoff:
+            step.cutoffs += 1
+        cScore = step.cutoffs
+        while step.camefrom is not None:
+            step = step.camefrom
+            if cutoff:
+                step.cutoffs += 1
+            cScore += step.cutoffs
+
+        for child in self.children.keys():
+            child.cScore = cScore
+
+    @override
+    def _comp_module1(self, other):
+        ccomp = compls(self.cScore, other.cScore)
+        if ccomp != 0: return ccomp > 0
+
+        return 0
+
+    @override
+    def __repr__(self):
         return f"{repr(self.pos)}, d:{self.depth}, h:{self.hScore}, c:{self.cScore}"
 
+class StepSeenThrowaway(ReverseBWStep):
+    def __init__(self, pos, snake, grid, guide, dir, target, beenthere=None, hScore=None, prommisedsteps=0):
+        super().__init__(pos, snake, grid, guide, dir, target, beenthere, hScore, prommisedsteps)
 
-def compls(a, b):
-    if a == b: return 0
-    return (a<b)*2-1
+        self.seen = None
+
+    @override
+    def _startneighbors_module1(self, invert):
+        self.seen = set()
+
+        for child in self.children.keys():
+            child.seen = self.seen
+
+    @override
+    def _neighbor_module1(self, nextpos, leftturn, seen):
+        self.seen = self.camefrom.seen
+        self.seen.add((*self.pos, self.depth))
+
+        return (*nextpos, self.depth + 1) in self.seen
+
