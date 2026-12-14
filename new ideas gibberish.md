@@ -13,7 +13,7 @@ különböző módosítású a starok melyek más irányba keresnek és  egyszer
 
 farkas15 — 2026. 12. 01. 22:19
 
-a stars: default hScore, cScore, seen pos at depth throwaway, wall huger,  snake awoid, snake awoid + seen pos at depth throwaway
+a stars: default hScore, cScore, seen pos at depth throwaway, wall hugger,  snake awoid, snake awoid + seen pos at depth throwaway
 
 farkas15 — 2026. 11. 29. 3:00
 

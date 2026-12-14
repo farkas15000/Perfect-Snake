@@ -722,7 +722,7 @@ class ReverseBWStep(Node):
                             if not self.overlapcheck(self.pos, grid, lendiff):
                                 return False
 
-                        self.children[self.__class__(nextpos, self.snake, grid, self.guide, dir, self.target, self.beenthere, hScore, prommisedsteps)] = 1
+                        self._neighbor_module2(nextpos, grid, dir, hScore, prommisedsteps)
                         return True
 
             else:
@@ -733,6 +733,9 @@ class ReverseBWStep(Node):
 
     def _neighbor_module1(self, nextpos, leftturn, seen):
         pass
+
+    def _neighbor_module2(self, nextpos, grid, dir, hScore, prommisedsteps):
+        self.children[self.__class__(nextpos, self.snake, grid, self.guide, dir, self.target, self.beenthere, hScore, prommisedsteps)] = 1
 
     def overlapcheck(self, pos, grid, lendiff):
         prev:Cell = pos
@@ -830,7 +833,7 @@ class ReverseBWStep(Node):
                         if not self.overlapcheck(self.pos, grid, lendiff):
                             continue
 
-                    self.children[self.__class__(nextpos, self.snake, grid, self.guide, direction, self.target, self.beenthere, hScore)] = 1
+                    self._startneighbors_module2(nextpos, grid, direction, hScore)
 
         self._startneighbors_module1(invert)
 
@@ -838,6 +841,9 @@ class ReverseBWStep(Node):
 
     def _startneighbors_module1(self, invert:bool):
         pass
+
+    def _startneighbors_module2(self, nextpos, grid, direction, hScore):
+        self.children[self.__class__(nextpos, self.snake, grid, self.guide, direction, self.target, self.beenthere, hScore)] = 1
 
     def key(self):
         return self
@@ -907,6 +913,7 @@ class StepCutoffScored(ReverseBWStep):
     def __repr__(self):
         return f"{repr(self.pos)}, d:{self.depth}, h:{self.hScore}, c:{self.cScore}"
 
+
 class StepSeenThrowaway(ReverseBWStep):
     def __init__(self, pos, snake, grid, guide, dir, target, beenthere=None, hScore=None, prommisedsteps=0):
         super().__init__(pos, snake, grid, guide, dir, target, beenthere, hScore, prommisedsteps)
@@ -927,3 +934,85 @@ class StepSeenThrowaway(ReverseBWStep):
 
         return (*nextpos, self.depth + 1) in self.seen
 
+
+class StepWallHugger(ReverseBWStep):
+    def __init__(self, pos, snake, grid, guide, dir, target, beenthere=None, hScore=None, prommisedsteps=0):
+        super().__init__(pos, snake, grid, guide, dir, target, beenthere, hScore, prommisedsteps)
+
+        self.lefftwall = None
+
+    @override
+    def _neighbor_module2(self, nextpos, grid, dir, hScore, prommisedsteps):
+        if self.lefftwall is not None:
+            c = self.__class__(nextpos, self.snake, grid, self.guide, dir, self.target, self.beenthere, hScore, prommisedsteps)
+            c.lefftwall = self.lefftwall
+            self.children[c] = 1
+            return
+
+        left = self.wallhugcheck(True, self.dir)
+        right = self.wallhugcheck(False, self.dir)
+
+        if not left and not right:
+            self.children[self.__class__(nextpos, self.snake, grid, self.guide, dir, self.target, self.beenthere, hScore, prommisedsteps)] = 1
+            return
+
+        if left:
+            cl = self.__class__(nextpos, self.snake, grid, self.guide, dir, self.target, self.beenthere, hScore, prommisedsteps)
+            cl.lefftwall = True
+            self.children[cl] = 1
+
+        if right:
+            cr = self.__class__(nextpos, self.snake, grid, self.guide, dir, self.target, self.beenthere, hScore, prommisedsteps)
+            cr.lefftwall = False
+            self.children[cr] = 1
+
+    @override
+    def _startneighbors_module2(self, nextpos, grid, direction, hScore):
+        left = self.wallhugcheck(True, direction)
+        right = self.wallhugcheck(False, direction)
+
+        if not left and not right:
+            self.children[self.__class__(nextpos, self.snake, grid, self.guide, direction, self.target, self.beenthere, hScore)] = 1
+            return
+
+        if left:
+            cl = self.__class__(nextpos, self.snake, grid, self.guide, direction, self.target, self.beenthere, hScore)
+            cl.lefftwall = True
+            self.children[cl] = 1
+
+        if right:
+            cr = self.__class__(nextpos, self.snake, grid, self.guide, direction, self.target, self.beenthere, hScore)
+            cr.lefftwall = False
+            self.children[cr] = 1
+
+    def wallhugcheck(self, left, dir):
+        turn = Cell.leftturn(dir) if left else Cell.rightturn(dir)
+        turnpos = turn + self.pos
+        forwardpos = dir.copy() + self.pos
+
+        if self.collide(turnpos) or self.collide(forwardpos):
+            return True
+        return False
+
+    def collide(self, pos):
+        if self.snake.lookat(pos) == Snake.BODY or tuple(pos) in self.beenthere:
+            return True
+        return False
+
+    @override
+    def _neighbors_module1(self, seen):
+        if self.lefftwall is None:
+            self.neighbor(None, seen)
+            self.neighbor(True, seen)
+            self.neighbor(False, seen)
+            return
+
+        elif self.lefftwall is True:
+            for turn in (True, None, False):
+                if self.neighbor(turn, seen):
+                    return
+
+        else:
+            for turn in (False, None, True):
+                if self.neighbor(turn, seen):
+                    return
