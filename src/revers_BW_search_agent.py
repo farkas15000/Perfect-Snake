@@ -1016,3 +1016,20 @@ class StepWallHugger(ReverseBWStep):
             for turn in (False, None, True):
                 if self.neighbor(turn, seen):
                     return
+
+
+class StepSnakeAvoid(ReverseBWStep):
+    @override
+    def __lt__(self, other):
+        if self.depth < len(self.snake)+1:
+            hcomp = compls(self.hScore, other.hScore)
+            if hcomp!=0: return hcomp<=0
+
+            gcomp = compls(self.gScore, other.gScore)
+            if gcomp != 0: return gcomp<=0
+
+            dcomp = compls(self.depth, other.depth)
+            return dcomp<=0
+
+        else:
+            return super().__lt__(other)
