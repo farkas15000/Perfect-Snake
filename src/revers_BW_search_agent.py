@@ -39,9 +39,9 @@ class ReverseBWAgent(BaseAgent):
             #print(guidecells)
             #print(self.snake.cellindexes)
 
-            origin1 = ReverseBWStep(self.food.copy(), self.snake, Grid(self.w + 1, self.h + 1), guidecells, None, self.snake.head.copy(), None, None)
+            origin1 = StepCutoffScored(self.food.copy(), self.snake, Grid(self.w + 1, self.h + 1), guidecells, None, self.snake.head.copy(), None, None)
             origin1.startneighbors(False)
-            origin2 = ReverseBWStep(self.food.copy(), self.snake, Grid(self.w + 1, self.h + 1), guidecells, None, self.snake.head.copy(), None, None)
+            origin2 = StepCutoffScored(self.food.copy(), self.snake, Grid(self.w + 1, self.h + 1), guidecells, None, self.snake.head.copy(), None, None)
             origin2.startneighbors(True)
 
             astar1 = Astar(origin1, None, True, 0, True)
@@ -69,6 +69,7 @@ class ReverseBWAgent(BaseAgent):
 
             self.steps = list(Cell.reversedir(step.dir) for step in reversed(steps))
             self.grid:Grid = astar.finished.grid
+            self.grid.printgrid()
 
         dir = self.steps[self.iter]
         self.iter += 1
@@ -374,9 +375,9 @@ class Grid:
         self.odd = w % 2 == 1 and h % 2 == 1
 
         self.whiteUnconnectedCount = 0  # counted in positive
-        self.whiteUnconnectedDict = dict()
         self.blackUnconnectedCount = 0  # counted in negative
-        self.blackUnconnectedDict = dict()
+        self.UnconnectedDict:dict[int, int] = dict()
+        self.UnconnectedKeySet:dict[int, set[int]] = dict()
 
         """<=1  white, -1 = base black, >=-1 black, 0 = empty"""
         self.grid:list[list[int]] | None = None
@@ -386,7 +387,9 @@ class Grid:
 
     def _init(self):
         self.blackUnconnectedCount -= 1
-        self.blackUnconnectedDict[self.blackUnconnectedCount] = self.blackUnconnectedCount
+        self.UnconnectedDict[self.blackUnconnectedCount] = self.blackUnconnectedCount
+        self.keySetadd(self.blackUnconnectedCount, self.blackUnconnectedCount)
+
         self.grid = [[0 for y in range(self.h)] for x in range(self.w)]
 
         for x in range(self.w):
@@ -396,14 +399,19 @@ class Grid:
             self.grid[0][y] = -1
             self.grid[self.w - 1][y] = -1
 
+    def keySetadd(self, key, value):
+        if key in self.UnconnectedKeySet:
+            self.UnconnectedKeySet[key].add(value)
+        else:
+            self.UnconnectedKeySet[key] = {value}
+
     def copy(self):
         grid =  Grid(self.w, self.h, False)
         grid.grid = deepcopy(self.grid)
 
-        grid.whiteUnconnectedDict = self.whiteUnconnectedDict.copy()
+        grid.UnconnectedDict = self.UnconnectedDict.copy()
+        grid.UnconnectedKeySet = deepcopy(self.UnconnectedKeySet)
         grid.whiteUnconnectedCount = self.whiteUnconnectedCount
-
-        grid.blackUnconnectedDict = self.blackUnconnectedDict.copy()
         grid.blackUnconnectedCount = self.blackUnconnectedCount
 
         return grid
@@ -413,8 +421,7 @@ class Grid:
         return virtual group, real grid group
         """
         conn = self.grid[x][y]
-        color = self.connToBWE(conn)
-        virtual = self.blackUnconnectedDict.get(conn, conn) if color == BLACK else self.whiteUnconnectedDict.get(conn, conn)
+        virtual = self.UnconnectedDict.get(conn, conn)
         return virtual, conn
 
     def set(self, xy, value):
@@ -449,7 +456,7 @@ class Grid:
         """
         return true if conn color legal in subgrid else false
         """
-        conn = self.grid[xy[0]][xy[1]]
+        conn = self.at(*xy)[1]
         self.set(xy, -1 if black else 1)
 
         x, y = xy
@@ -546,11 +553,13 @@ class Grid:
         else:  # new unconnected created
             if color == WHITE:
                 self.whiteUnconnectedCount += 1
-                self.whiteUnconnectedDict[self.whiteUnconnectedCount] = self.whiteUnconnectedCount
+                self.UnconnectedDict[self.whiteUnconnectedCount] = self.whiteUnconnectedCount
+                self.keySetadd(self.whiteUnconnectedCount, self.whiteUnconnectedCount)
                 self.set(xy, self.whiteUnconnectedCount)
             else:
                 self.blackUnconnectedCount -= 1
-                self.blackUnconnectedDict[self.blackUnconnectedCount] = self.blackUnconnectedCount
+                self.UnconnectedDict[self.blackUnconnectedCount] = self.blackUnconnectedCount
+                self.keySetadd(self.blackUnconnectedCount, self.blackUnconnectedCount)
                 self.set(xy, self.blackUnconnectedCount)
 
     def connectCons(self, xy):
@@ -559,16 +568,13 @@ class Grid:
         x, y = xy
         for k, oxy in enumerate(self.sidewalk3x3):
             ox, oy = oxy[0]+x, oxy[1]+y
-            unconn = self.at(ox, oy)
-            if min(max(unconn[0], -1), 1) == color and unconn[0]!=conn:
-                if self.connToBWE(conn) == BLACK:
-                    for ck, v in self.blackUnconnectedDict.items():
-                        if v == unconn[0]:
-                            self.blackUnconnectedDict[ck] = conn
-                else:
-                    for ck, v in self.whiteUnconnectedDict.items():
-                        if v == unconn[0]:
-                            self.whiteUnconnectedDict[ck] = conn
+            unconn = self.at(ox, oy)[0]
+            if min(max(unconn, -1), 1) == color and unconn!=conn:
+                for ck in self.UnconnectedKeySet[unconn]:
+                    self.UnconnectedDict[ck] = conn
+
+                self.UnconnectedKeySet[conn].update(self.UnconnectedKeySet[unconn])
+                self.UnconnectedKeySet[unconn].clear()
 
     def checkconnections(self, xy, black):
         """
@@ -580,13 +586,13 @@ class Grid:
             ox, oy = oxy
             conn = self.at(x + ox, y + oy)[0]
             if (black and conn <= -1) or (not black and conn >= 1):
-                    unconnected.add(conn)
+                unconnected.add(conn)
 
         return (max(unconnected) if black else min(unconnected)) if unconnected else None
 
     def printgrid(self, snake:Snake=None, food:Cell=None):
-        print("White dict:", self.whiteUnconnectedDict)
-        print("Black dict:", self.blackUnconnectedDict)
+        print("Unconnected dict:", self.UnconnectedDict)
+        print("Unconnected key set:", self.UnconnectedKeySet)
         p = " " if self.h >= 10 else ""
         print("-virtual" + "-" * (self.w * 3 + 2-8) +p+ "    -real conn" + "-" * (self.w * 3 + 2-10))
         for y in range(self.h):
@@ -1033,3 +1039,7 @@ class StepSnakeAvoid(ReverseBWStep):
 
         else:
             return super().__lt__(other)
+
+
+class StepSnakeAvoidSeenThrowaway(StepSeenThrowaway, StepSnakeAvoid):
+    """WOW, such empty"""

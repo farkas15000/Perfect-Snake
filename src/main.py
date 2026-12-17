@@ -350,7 +350,7 @@ class App:
                 self.screen = pygame.Surface(self.logical_sizeRect.size).convert()
 
                 self.timer = 0
-                self.paused = self.speed == 0
+                self.paused = True
 
                 if self.autosave:
                     self.save()
